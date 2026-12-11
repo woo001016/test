@@ -1,0 +1,648 @@
+<!-- 3D Carousel · UI 용어 가이드 · prompt by aewon studio (instagram @aewonstudio) -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Carousel</title>
+<style>
+  /* 페이지 전체: 스크롤 없이 화면 하나를 꽉 채움 */
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #111111; color: #ddd; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+
+  /* WebGL 캔버스: 화면 전체, 배경은 투명 */
+  #stage {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+    touch-action: none;          /* 터치로 끌 때 페이지가 같이 움직이지 않게 */
+    cursor: grab; outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 화면 낭독기 전용(눈에 보이지 않음) */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* 사진을 못 불러왔을 때 아래에 한 번 뜨는 안내 */
+  #notice {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    max-width: calc(100vw - 32px); box-sizing: border-box;
+    padding: 8px 14px; border-radius: 8px;
+    background: rgba(0,0,0,.6); color: #ccc; font-size: 12px; line-height: 1.5; text-align: center;
+    display: none; pointer-events: none;
+  }
+
+  /* WebGL을 못 쓸 때 보여 줄 가로 스크롤 목록 */
+  #fallback {
+    display: none; position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    overflow-x: auto; white-space: nowrap; padding: 0 16px; box-sizing: border-box;
+    scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+  }
+  #fallback a {
+    display: inline-block; margin-right: 18px; color: inherit; text-decoration: none;
+    scroll-snap-align: center; vertical-align: top;
+  }
+  #fallback img {
+    display: block; height: min(40vh, 560px); aspect-ratio: 1.25 / 1; max-width: 78vw;
+    object-fit: cover; background: #222222;
+  }
+  #fallback span { display: block; margin-top: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<canvas id="stage" tabindex="0" aria-label="끌거나 화살표 키로 넘겨 보세요"></canvas>
+<ul id="srList" class="sr-only"></ul>
+<div id="fallback"></div>
+<div id="notice" role="status">사진을 불러오지 못했어요. 사진은 https 주소로 넣거나, HTML과 사진을 함께 웹에 올려서 열어 주세요</div>
+
+<script>
+console.log('3D Carousel · prompt by aewon studio (@aewonstudio)');
+
+/* =========================================================
+   내 데이터 — 이 배열만 바꾸면 됩니다
+   ========================================================= */
+const ITEMS = Array.from({ length: 10 }, (_, i) => ({
+  title: '작품 ' + (i + 1),
+  image: 'https://picsum.photos/seed/' + (i + 1) + '/1200/960',
+  link:  'https://picsum.photos/seed/' + (i + 1) + '/1200/960',
+}));
+
+/* =========================================================
+   설정값 — 바꿔도 되는 숫자는 모두 여기
+   ========================================================= */
+const CONFIG = {
+  bg: '#111111',      // 페이지 배경색 (캔버스가 투명해서 그대로 비침)
+  empty: '#222222',   // 사진이 오기 전(또는 실패한) 카드 색
+  height: 0.40,       // 카드 높이 = 화면 높이 × 이 값
+  cap: 560,           // 카드 높이 최대값(px)
+  ratio: 1.25,        // 카드 가로 ÷ 세로
+  spacing: 18,        // 카드 사이 간격(px)
+  offset: 0.03,       // 띠 가운데를 화면 중앙에서 아래로 내리는 정도(화면 높이 비율)
+  flat: 0.50,         // PC: 가운데에서 휘지 않는 구간 비율(0~1, 클수록 평평한 구간이 넓음)
+  edge: 1.93,         // PC: 화면 양 끝에서의 세로 배율(클수록 많이 휨)
+  flatM: 0.35,        // 휴대폰(폭 700px 미만): 평평한 구간 비율
+  edgeM: 1.35,        // 휴대폰: 양 끝 세로 배율
+  autoplay: 60,       // 자동 흐름 속도(px/초, 0이면 정지)
+  glide: 0.38,        // 던진 뒤 미끄러짐이 줄어드는 시간 상수(초, 클수록 오래 미끄러짐)
+  wheelGain: 1,       // 휠·트랙패드 감도 배율
+  anchor: 0.21,       // PC 처음 위치: 첫 카드 가운데가 오는 화면 폭 비율
+  speedFlare: 1,      // 빠를수록 더 휘는 정도(0이면 끔)
+  reveal: {
+    time: 1,          // 카드 하나가 떠오르는 데 걸리는 시간(초)
+    gap: 0.07,        // 카드 사이 떠오르기 시작 간격(초)
+    wait: 0.15,       // 시작 전 대기 시간(초)
+  },
+};
+
+/* 고정 상수(사양 그대로) */
+const MOBILE_W = 700;       // 이 폭 미만이면 휴대폰 설정
+const MOBILE_MAX_W = 0.78;  // 휴대폰에서 카드 폭이 화면 폭의 이 비율을 넘지 않게
+const MID_RATIO = 0.5 + CONFIG.offset; // 띠 가운데 높이 비율(0.53)
+const TEX_SIZE = 1024;      // 텍스처 한 변 크기
+const DRAG_MAX = 5000;      // 던지기 속도 상한(px/초)
+const WHEEL_MAX = 4200;     // 휠 속도 상한(px/초)
+const STEP_TIME = 0.7;      // 화살표·클릭 이동 시간(초)
+const LOAD_TIMEOUT = 6000;  // 사진 기다리는 최대 시간(ms)
+
+document.body.style.background = CONFIG.bg;
+
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = document.getElementById('stage');
+const noticeEl = document.getElementById('notice');
+
+/* ---------- 화면 낭독기용 링크 목록 ---------- */
+(function buildSrList() {
+  const ul = document.getElementById('srList');
+  ITEMS.forEach(it => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = it.link; a.textContent = it.title;
+    li.appendChild(a); ul.appendChild(li);
+  });
+})();
+
+/* ---------- 안내 메시지(한 번만) ---------- */
+let noticeShown = false;
+function showNotice() {
+  if (noticeShown) return;
+  noticeShown = true;
+  noticeEl.style.display = 'block';
+}
+
+/* ---------- WebGL 준비, 안 되면 가로 스크롤 목록 ---------- */
+const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false })
+        || canvas.getContext('experimental-webgl');
+
+if (!gl) {
+  showFallback();
+} else {
+  initCarousel();
+}
+
+function showFallback() {
+  canvas.style.display = 'none';
+  const box = document.getElementById('fallback');
+  box.style.display = 'block';
+  ITEMS.forEach(it => {
+    const a = document.createElement('a');
+    a.href = it.link;
+    const img = document.createElement('img');
+    img.src = it.image; img.alt = it.title; img.loading = 'lazy';
+    const s = document.createElement('span');
+    s.textContent = it.title;
+    a.appendChild(img); a.appendChild(s); box.appendChild(a);
+  });
+}
+
+/* =========================================================
+   캐러셀 본체
+   ========================================================= */
+function initCarousel() {
+
+  /* ---------- 셰이더 ---------- */
+  // 꼭짓점: 카드가 휘어서 차지할 범위를 감싸는 네모(uBox, CSS px)를 그림
+  const VS = `
+    attribute vec2 aPos;           // 0~1 네모 모서리
+    uniform vec4 uBox;             // x0, y0, x1, y1 (CSS px, 위가 0)
+    uniform vec2 uView;            // 화면 크기(CSS px)
+    void main() {
+      vec2 p = mix(uBox.xy, uBox.zw, aPos);
+      gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0);
+    }`;
+
+  // 조각: 화면 점을 휘기 전 자리로 되돌려 카드 안이면 사진 색을 칠함
+  const FS = `
+    precision highp float;
+    uniform vec2  uView;       // 화면 크기(CSS px)
+    uniform float uPxH;        // 캔버스 실제 높이(device px)
+    uniform float uDpr;        // devicePixelRatio
+    uniform float uMid;        // 띠 가운데 높이(CSS px)
+    uniform float uFlat;       // 평평한 구간 비율
+    uniform float uFlare;      // edge − 1
+    uniform vec4  uCard;       // 카드 왼쪽, 위쪽, 폭, 높이 (휘기 전, CSS px)
+    uniform float uAlpha;      // 카드 투명도(떠오르기)
+    uniform float uHasTex;     // 1이면 사진, 0이면 단색
+    uniform vec3  uEmpty;      // 단색
+    uniform sampler2D uTex;
+
+    const float HALF_PI = 1.5707963;
+
+    void main() {
+      // 화면 좌표(CSS px, 위가 0)
+      float x = gl_FragCoord.x / uDpr;
+      float y = (uPxH - gl_FragCoord.y) / uDpr;
+
+      // x 위치에 따른 세로 배율 k
+      float hw = uView.x * 0.5;
+      float dx = x - hw;
+      float raw = (abs(dx) / hw - uFlat) / (1.0 - uFlat);
+      float t = clamp(raw, 0.0, 1.0);
+      float k = 1.0 + uFlare * (1.0 - cos(t * HALF_PI));
+
+      // dk/dx (기울기 계산용)
+      float dtdx = (raw > 0.0 && raw < 1.0) ? sign(dx) / (hw * (1.0 - uFlat)) : 0.0;
+      float dkdx = uFlare * sin(t * HALF_PI) * HALF_PI * dtdx;
+
+      // 휘기 전 자리로 되돌리기
+      float lx = x - uCard.x;
+      float ly = uMid + (y - uMid) / k - uCard.y;
+
+      // 카드 경계까지 거리(화면 px, 안쪽이 +)
+      float slope = (uCard.w * 0.5) * dkdx;
+      float distX = min(lx, uCard.z - lx);
+      float distY = min(ly, uCard.w - ly) * k / sqrt(1.0 + slope * slope);
+      float d = min(distX, distY) * uDpr;
+      float edgeA = clamp(d + 0.5, 0.0, 1.0);
+      if (edgeA < 0.004) discard;
+
+      vec4 col = vec4(uEmpty, 1.0);
+      if (uHasTex > 0.5) {
+        col = texture2D(uTex, vec2(lx / uCard.z, ly / uCard.w));
+      }
+      // premultiplied alpha
+      gl_FragColor = col * (edgeA * uAlpha);
+    }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  try {
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) {
+    console.error(e); showFallback(); return;
+  }
+  gl.useProgram(prog);
+
+  const U = {};
+  ['uBox','uView','uPxH','uDpr','uMid','uFlat','uFlare','uCard','uAlpha','uHasTex','uEmpty','uTex']
+    .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // premultiplied alpha
+  gl.clearColor(0, 0, 0, 0);
+  gl.uniform1i(U.uTex, 0);
+
+  const emptyRGB = hexToRGB(CONFIG.empty);
+  gl.uniform3f(U.uEmpty, emptyRGB[0], emptyRGB[1], emptyRGB[2]);
+
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
+             || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+
+  /* ---------- 사진 불러오기 → 텍스처 ---------- */
+  const N = ITEMS.length;
+  const textures = new Array(N).fill(null);
+
+  function makeTexture(img) {
+    // 사진을 카드 비율로 가운데 기준 꽉 채워 자르고, 1024×1024 정사각형에 늘려 그림
+    const c = document.createElement('canvas');
+    c.width = c.height = TEX_SIZE;
+    const ctx = c.getContext('2d');
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    let sw = iw, sh = iw / CONFIG.ratio;
+    if (sh > ih) { sh = ih; sw = ih * CONFIG.ratio; }
+    const sx = (iw - sw) / 2, sy = (ih - sh) / 2;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, TEX_SIZE, TEX_SIZE);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    } catch (e) {
+      // 보안 오류(다른 출처 사진) → 단색으로 둠
+      gl.deleteTexture(tex);
+      return null;
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (aniso) {
+      const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
+    }
+    return tex;
+  }
+
+  const loads = ITEMS.map((it, i) => new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      const tex = makeTexture(img);
+      if (tex) textures[i] = tex; else showNotice();
+      resolve();
+    };
+    img.onerror = () => { showNotice(); resolve(); };
+    img.src = it.image;
+  }));
+
+  // 모두 오거나 6초가 지나면 시작
+  let started = false;
+  Promise.race([
+    Promise.all(loads),
+    new Promise(r => setTimeout(r, LOAD_TIMEOUT)),
+  ]).then(start);
+
+  /* ---------- 배치 상태 ---------- */
+  let W = 0, H = 0, dpr = 1;
+  let cardH = 0, cardW = 0, step = 0, setLen = 0, total = 0, copies = 1, shift = 0;
+  let mid = 0, baseFlat = CONFIG.flat, baseFlare = CONFIG.edge - 1;
+  let curFlat = baseFlat, curFlare = baseFlare;
+  let laidOut = false;
+
+  let pos = 0;          // 띠 위치(px). 줄어들면 왼쪽으로 흐름
+  let lastPos = 0;      // 지난 프레임 위치(속도 측정용)
+  let vel = 0;          // 미끄러짐 속도(px/초)
+  let flex = 0;         // 속도 휨 정도(0~speedFlare)
+  let tween = null;     // { from, to, t0, dur }
+
+  const cards = [];     // 이번 프레임 카드 { k, item, left, top }
+  let revealStart = null; // 카드 번호(k) → 떠오르기 시작 시각(초)
+  let startTime = 0;
+
+  function mod(a, b) { return ((a % b) + b) % b; }
+
+  // 카드 번호 k(0 ~ copies*N−1)의 왼쪽 x
+  function cardLeft(k) { return mod(k * step + pos + shift, total) - shift; }
+
+  // 위치를 한 번에 옮길 때(속도로 치지 않음)
+  function teleport(p) { pos = p; lastPos = p; }
+
+  function layout() {
+    // 지금 가운데에 가장 가까운 카드를 기억
+    let keep = null;
+    if (laidOut) {
+      let best = Infinity;
+      for (let k = 0; k < copies * N; k++) {
+        const c = cardLeft(k) + cardW / 2;
+        const dd = Math.abs(c - W / 2);
+        if (dd < best) { best = dd; keep = { item: k % N, frac: c / W }; }
+      }
+    }
+
+    W = window.innerWidth; H = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+
+    const mobile = W < MOBILE_W;
+    cardH = Math.min(H * CONFIG.height, CONFIG.cap);
+    cardW = cardH * CONFIG.ratio;
+    if (mobile && cardW > W * MOBILE_MAX_W) { cardW = W * MOBILE_MAX_W; cardH = cardW / CONFIG.ratio; }
+    step = cardW + CONFIG.spacing;
+    setLen = N * step;
+    copies = Math.max(1, Math.ceil((W * 2 + step * 2) / setLen));   // 화면 폭 두 배 이상 덮기
+    total = copies * setLen;
+    shift = (total - W) / 2;
+    mid = H * MID_RATIO;
+    baseFlat = mobile ? CONFIG.flatM : CONFIG.flat;
+    baseFlare = (mobile ? CONFIG.edgeM : CONFIG.edge) - 1;
+
+    if (keep) {
+      teleport(keep.frac * W - cardW / 2 - keep.item * step);
+    } else {
+      const center = mobile ? W / 2 : W * CONFIG.anchor;
+      teleport(center - cardW / 2);
+    }
+    tween = null;
+    laidOut = true;
+  }
+
+  // 세로 배율 k(x)
+  function kAt(x) {
+    const t = Math.min(Math.max((Math.abs(x - W / 2) / (W / 2) - curFlat) / (1 - curFlat), 0), 1);
+    return 1 + curFlare * (1 - Math.cos(t * Math.PI / 2));
+  }
+
+  // 휜 모양 기준으로 누른 곳의 카드 찾기
+  function hitTest(x, y) {
+    for (const c of cards) {
+      if (x < c.left || x > c.left + cardW) continue;
+      const ly = mid + (y - mid) / kAt(x) - c.top;
+      if (ly >= 0 && ly <= cardH) return c;
+    }
+    return null;
+  }
+
+  function moveTo(target) {
+    vel = 0;
+    if (reduced) { teleport(target); tween = null; return; }
+    tween = { from: pos, to: target, t0: performance.now() / 1000, dur: STEP_TIME };
+  }
+
+  /* ---------- 시작 / 떠오르기 ---------- */
+  function start() {
+    if (started) return;
+    started = true;
+    startTime = performance.now() / 1000;
+    revealStart = new Map();
+    if (!reduced) {
+      // 지금 화면에 보이는 카드를 왼쪽부터 차례로
+      const vis = [];
+      for (let k = 0; k < copies * N; k++) {
+        const l = cardLeft(k);
+        if (l < W + 40 && l + cardW > -40) vis.push({ k, l });
+      }
+      vis.sort((a, b) => a.l - b.l);
+      vis.forEach((v, j) => revealStart.set(v.k, startTime + CONFIG.reveal.wait + j * CONFIG.reveal.gap));
+    }
+  }
+
+  /* ---------- 입력 ---------- */
+  let dragging = false, dragId = null, downX = 0, downY = 0, lastX = 0, moved = 0;
+  let samples = [];
+  let mouse = null;     // 마우스 위치(호버 판정용)
+  let hover = false;
+
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    canvas.focus({ preventScroll: true });
+    dragging = true; dragId = e.pointerId;
+    downX = lastX = e.clientX; downY = e.clientY; moved = 0;
+    vel = 0; tween = null;
+    samples = [{ t: performance.now(), x: e.clientX }];
+    canvas.setPointerCapture(e.pointerId);
+    updateCursor();
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
+    if (!dragging || e.pointerId !== dragId) return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    pos += dx;
+    moved = Math.max(moved, Math.hypot(e.clientX - downX, e.clientY - downY));
+    const now = performance.now();
+    samples.push({ t: now, x: e.clientX });
+    while (samples.length > 2 && now - samples[0].t > 100) samples.shift();
+  });
+
+  function endDrag(e, cancelled) {
+    if (!dragging || e.pointerId !== dragId) return;
+    dragging = false; dragId = null;
+    const now = performance.now();
+
+    if (!cancelled && moved <= 6) {
+      // 클릭
+      const c = hitTest(e.clientX, e.clientY);
+      if (c) {
+        const center = c.left + cardW / 2;
+        if (Math.abs(center - W / 2) <= 8) {
+          const link = ITEMS[c.item].link;
+          if (link) window.location.href = link;
+        } else {
+          moveTo(pos + (W / 2 - center));
+        }
+      }
+    } else if (!reduced) {
+      // 놓기 직전 0.1초 속도로 미끄러지기
+      const recent = samples.filter(s => now - s.t <= 100);
+      const last = samples[samples.length - 1];
+      if (recent.length >= 2 && now - last.t <= 80) {
+        const a = recent[0], b = recent[recent.length - 1];
+        const dt = (b.t - a.t) / 1000;
+        vel = dt > 0 ? clamp((b.x - a.x) / dt, -DRAG_MAX, DRAG_MAX) : 0;
+      } else {
+        vel = 0;   // 멈췄다 놓으면 그 자리
+      }
+    }
+    if (e.pointerType !== 'mouse') hover = false;
+    updateCursor();
+  }
+  canvas.addEventListener('pointerup', e => endDrag(e, false));
+  canvas.addEventListener('pointercancel', e => endDrag(e, true));
+  canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { mouse = null; hover = false; updateCursor(); } });
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    let d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (e.deltaMode === 1) d *= 16;          // 줄 단위 → px
+    else if (e.deltaMode === 2) d *= H;      // 페이지 단위 → px
+    d *= CONFIG.wheelGain;
+    tween = null;
+    if (reduced) { pos -= d; return; }
+    vel = clamp(vel - d * 8, -WHEEL_MAX, WHEEL_MAX);
+  }, { passive: false });
+
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const base = tween ? tween.to : pos;
+    moveTo(base + (e.key === 'ArrowRight' ? -step : step));
+  });
+
+  function updateCursor() {
+    canvas.style.cursor = dragging ? 'grabbing' : (hover ? 'pointer' : 'grab');
+  }
+
+  let resizeRaf = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(layout);
+  });
+
+  /* ---------- 매 프레임 ---------- */
+  let prevT = performance.now();
+  layout();
+
+  function frame(nowMs) {
+    const dt = clamp((nowMs - prevT) / 1000, 0.001, 0.05);
+    prevT = nowMs;
+    const now = nowMs / 1000;
+
+    // 호버(카드가 움직이므로 매 프레임 다시 판정)
+    const h = !!(mouse && !dragging && hitTest(mouse.x, mouse.y));
+    if (h !== hover) { hover = h; updateCursor(); }
+
+    // 움직임
+    if (tween) {
+      const p = Math.min((now - tween.t0) / tween.dur, 1);
+      pos = tween.from + (tween.to - tween.from) * easeInOutCubic(p);
+      if (p >= 1) tween = null;
+    } else if (!dragging) {
+      if (vel !== 0) {
+        pos += vel * dt;
+        vel *= Math.exp(-dt / CONFIG.glide);
+        if (Math.abs(vel) < 0.5) vel = 0;
+      }
+      if (started && !reduced && !hover) pos -= CONFIG.autoplay * dt;
+    }
+
+    // 위치 숫자가 너무 커지면 묶음 길이 단위로 되돌림
+    if (Math.abs(pos) > setLen * 1000) {
+      const off = Math.floor(pos / setLen) * setLen;
+      pos -= off; lastPos -= off;
+      if (tween) { tween.from -= off; tween.to -= off; }
+    }
+
+    // 빠를수록 더 휘게
+    const speed = Math.abs(pos - lastPos) / dt;
+    lastPos = pos;
+    if (reduced) flex = 0;
+    else {
+      const want = Math.min(speed / 2400, 1) * CONFIG.speedFlare;
+      flex += (want - flex) * (1 - Math.exp(-dt * 8));
+    }
+    curFlat = baseFlat * (1 - 0.2 * flex);
+    curFlare = baseFlare * (1 + 0.7 * flex);
+
+    // 카드 목록 만들기(화면 밖 40px 여유 밖은 제외)
+    cards.length = 0;
+    const top = mid - cardH / 2;
+    for (let k = 0; k < copies * N; k++) {
+      const left = cardLeft(k);
+      if (left > W + 40 || left + cardW < -40) continue;
+      cards.push({ k, item: k % N, left, top });
+    }
+
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  function draw(now) {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!started) return;
+
+    gl.uniform2f(U.uView, W, H);
+    gl.uniform1f(U.uPxH, canvas.height);
+    gl.uniform1f(U.uDpr, canvas.width / W);
+    gl.uniform1f(U.uMid, mid);
+    gl.uniform1f(U.uFlat, curFlat);
+    gl.uniform1f(U.uFlare, curFlare);
+
+    for (const c of cards) {
+      // 떠오르기 진행률
+      let alpha = 1, scale = 1, offY = 0;
+      const rs = revealStart.get(c.k);
+      if (rs !== undefined) {
+        const p = clamp((now - rs) / CONFIG.reveal.time, 0, 1);
+        if (p >= 1) revealStart.delete(c.k);
+        const e = easeOutCubic(p);
+        alpha = Math.min(p * 2.4, 1);
+        scale = 0.9 + 0.1 * e;
+        offY = cardH * 0.55 * (1 - e);
+        if (alpha <= 0) continue;
+      }
+
+      // 휘기 전 카드 네모(떠오르기 반영)
+      const w = cardW * scale, hh = cardH * scale;
+      const left = c.left + (cardW - w) / 2;
+      const top = c.top + (cardH - hh) / 2 + offY;
+
+      // 휘어서 차지할 범위: 양 끝 중 큰 k로 위아래를 늘림
+      const kMax = Math.max(kAt(left), kAt(left + w));
+      const y0 = mid + (top - mid) * kMax;
+      const y1 = mid + (top + hh - mid) * kMax;
+      const pad = 3;
+      gl.uniform4f(U.uBox, left - pad, Math.min(y0, y1) - pad, left + w + pad, Math.max(y0, y1) + pad);
+      gl.uniform4f(U.uCard, left, top, w, hh);
+      gl.uniform1f(U.uAlpha, alpha);
+
+      const tex = textures[c.item];
+      gl.uniform1f(U.uHasTex, tex ? 1 : 0);
+      if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  requestAnimationFrame(frame);
+
+  // 확인용(콘솔에서 상태 보기)
+  window.__carousel = {
+    get state() { return { W, H, pos, vel, flex, curFlat, curFlare, cardW, cardH, copies, cards: cards.map(c => ({ ...c })) }; },
+  };
+}
+
+/* ---------- 도우미 ---------- */
+function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
+function easeInOutCubic(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+function easeOutCubic(p) { return 1 - Math.pow(1 - p, 3); }
+function hexToRGB(hex) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+}
+</script>
+</body>
+</html>
