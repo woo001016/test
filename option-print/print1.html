@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>부천대장 하우스토리 디센트</title>
+    <link rel="icon" href="../images/favicon.ico" sizes="any">
+    <link rel="stylesheet" href="css/reset.css">
+    <script src="js/jquery-1.12.4.js"></script>
+    <style>
+        @page { size: A4; margin: 0; }
+        :root {
+            --navy: #003578;
+            --line: #b4b4b4;
+            --th-bg: #d9d9d9;
+            --label-bg: #f1f1f1;
+            --check: #e3201b;
+            --text: #222;
+        }
+
+        html, body {
+            color: #000;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            letter-spacing: -0.02em;
+        }
+
+        body { background: #888; }
+
+        .page {
+            width: 210mm;
+            height: 295mm;
+            margin: 10mm auto;
+            background: #fff;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 0 6mm rgba(0,0,0,.3);
+        }
+
+        /* ===== Header ===== */
+        .header {
+            background: var(--navy);
+            color: #fff;
+            height: 26.8mm;
+            padding: 6.8mm 0 0 10.6mm;
+        }
+        .header .sub   { font-size: 12.3pt; font-weight: 600; line-height: 1.2; padding-left: 0.6mm; }
+        .header .title { font-size: 16.5pt; font-weight: 500; line-height: 1.2; margin-top: 1.2mm; }
+
+        .content { padding: 7.7mm 10.6mm 0; }
+
+        /* ===== Tables ===== */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            font-size: 8.2pt;
+        }
+        th, td {
+            border: 0.25mm solid var(--line);
+            text-align: center;
+            vertical-align: middle;
+            line-height: 1.15;
+            padding: 0 1mm;
+            word-break: keep-all;
+        }
+        thead th { background: var(--th-bg); font-weight: 700; height: 4.9mm; }
+        th.label { background: var(--label-bg); font-weight: 700; }
+        td.num   { text-align: right; padding-right: 1.8mm; }
+
+        .h1 { height: 5.1mm; }
+        .h2 { height: 8.4mm; }
+        .h3 { height: 11.6mm; }
+
+        /* 체크 표시 */
+        .chk::after {
+            content: "";
+            display: inline-block;
+            width: 2.6mm; height: 1.4mm;
+            border-left: 0.55mm solid var(--check);
+            border-bottom: 0.55mm solid var(--check);
+            transform: rotate(-48deg) translate(0.2mm, -0.3mm);
+        }
+
+        /* ===== Info ===== */
+        .info th, .info td { height: 6.9mm; font-size: 9pt; }
+        .info td.r { text-align: right; padding-right: 2.2mm; }
+
+        /* ===== Section title ===== */
+        .sec {
+            display: flex; align-items: center;
+            color: var(--navy);
+            font-size: 9.6pt; font-weight: 700;
+            margin: 2.9mm 0 1.6mm;
+        }
+        .sec::before {
+            content: ""; width: 2mm; height: 2mm;
+            background: var(--navy); margin-right: 1.8mm;
+        }
+        .sec.mt-lg { margin-top: 4mm; }
+
+        /* ===== Total ===== */
+        .total td { height: 6.6mm; font-size: 8.6pt; }
+        .total .t-label { background: var(--navy); color: #fff; font-weight: 600; border-color: var(--navy); }
+        .total .t-sum   { text-align: right; font-weight: 800; font-size: 9.6pt; padding-right: 1.8mm; }
+
+        /* ===== Deposit ===== */
+        .deposit td, .deposit th.label { height: 10.4mm; font-weight: 500; }
+        .deposit th.label { font-weight: 500; }
+        .deposit td.confirm { text-align: right; vertical-align: bottom; padding: 0 1.6mm 1.6mm 0; color: #888; }
+
+        /* ===== Notes ===== */
+        .notes { margin-top: 3.6mm; font-size: 9.8pt; line-height: 1.3; }
+
+        .apply {
+            text-align: center;
+            font-size: 10.4pt; font-weight: 500;
+            margin-top: 8mm;
+        }
+
+        .sign {
+            display: flex; justify-content: center; align-items: baseline;
+            font-size: 10.4pt; font-weight: 500;
+            margin-top: 8.6mm;
+        }
+        .sign .date span { display: inline-block; }
+        .sign .date .yy { width: 13mm; }
+        .sign .date .u  { margin-right: 10mm; }
+        .sign .who { margin-left: 15mm; }
+        .sign .seal { margin-left: 39mm; color: #888; font-size: 9pt; }
+
+        @media print {
+            body { background: none; }
+            .page { margin: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+
+        <header class="header">
+            <p class="sub">부천대장 하우스토리 디센트</p>
+            <h1 class="title">발코니 확장 및 추가선택품목 선택 내역서(59B 타입)</h1>
+        </header>
+
+        <div class="content">
+
+            <!-- 계약자 정보 -->
+            <table class="info">
+            <colgroup>
+                <col style="width:14.8%"><col style="width:35.2%">
+                <col style="width:14.9%"><col style="width:17.6%"><col style="width:17.5%">
+            </colgroup>
+            <tr>
+                <th class="label">성명</th><td></td>
+                <th class="label">동·호수</th><td class="r">동</td><td class="r">호</td>
+            </tr>
+            <tr>
+                <th class="label">생년월일</th><td></td>
+                <th class="label">연락처</th><td colspan="2"></td>
+            </tr>
+            </table>
+
+            <!-- 발코니 확장 -->
+            <h2 class="sec">발코니 확장</h2>
+            <table>
+            <colgroup>
+                <col style="width:8.9%"><col style="width:15.1%"><col style="width:42%">
+                <col style="width:11.1%"><col style="width:11.1%"><col style="width:5.5%"><col style="width:6.3%">
+            </colgroup>
+            <thead>
+                <tr><th>구분</th><th>품목</th><th>세부사항</th><th>공급금액</th><th>계약금(10%)</th><th>선택란</th><th>비고</th></tr>
+            </thead>
+            <tbody>
+                <tr class="h1">
+                <th class="label">발코니 확장</th><td>발코니 확장</td><td>전 세대 발코니 확장형으로 시공됩니다.</td>
+                <td class="num">6,612,000</td><td class="num">661,200</td><td class="chk"></td><td></td>
+                </tr>
+            </tbody>
+            </table>
+
+            <!-- 추가선택품목 -->
+            <h2 class="sec">추가선택품목 선택 내역</h2>
+            <table>
+            <colgroup>
+                <col style="width:8.9%"><col style="width:15.1%"><col style="width:42%">
+                <col style="width:11.1%"><col style="width:11.1%"><col style="width:5.5%"><col style="width:6.3%">
+            </colgroup>
+            <thead>
+                <tr><th>구분</th><th>품목</th><th>세부사항</th><th>공급금액</th><th>계약금(10%)</th><th>선택란</th><th>비고</th></tr>
+            </thead>
+            <tbody>
+                <!-- 현관/중문 -->
+                <tr class="h2">
+                <th class="label">현관/중문</th><td>현관 중문<br>(3연동 타입)</td><td>현관 중문(3연동 타입) + 신발장 하부조명</td>
+                <td class="num">1,420,000</td><td class="num">142,000</td><td></td><td></td>
+                </tr>
+
+                <!-- 에어컨 -->
+                <tr class="h2">
+                <th class="label" rowspan="2">에어컨</th><td>천장형 시스템 에어컨<br>선택1</td><td>실내기 2대 / 실외기 1대 (거실 + 침실1)</td>
+                <td class="num">4,120,000</td><td class="num">412,000</td><td></td><td rowspan="2">택 1</td>
+                </tr>
+                <tr class="h2">
+                <td>천장형 시스템 에어컨<br>선택2</td><td>실내기 4대 / 실외기 1대<br>(거실 + 침실1 + 침실2 + 침실3)</td>
+                <td class="num">7,260,000</td><td class="num">726,000</td><td></td>
+                </tr>
+
+                <!-- 침실 2,3 -->
+                <tr class="h1">
+                <th class="label" rowspan="3">침실 2,3</th><td>통합형</td><td>침실2 + 침실3 통합형 평면</td>
+                <td class="num" style="text-align:center;padding-right:1mm">무상</td><td class="num" style="text-align:center;padding-right:1mm">-</td><td></td><td rowspan="3">택 1</td>
+                </tr>
+                <tr class="h1">
+                <td>학습강화형</td><td>침실2 + 멀티룸 + 슬라이딩도어 + 복도팬트리 + 팬트리등</td>
+                <td class="num">1,780,000</td><td class="num">178,000</td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>공간강화형</td><td>침실통합 + 받침장 + 복도장식장</td>
+                <td class="num">2,430,000</td><td class="num">243,000</td><td></td>
+                </tr>
+
+                <!-- 주방 -->
+                <tr class="h2">
+                <th class="label" rowspan="2">주방</th><td>스타일업 1</td><td>주방 벽/상판 엔지니어드스톤<br>광폭싱크볼 + 고급주방수전 + 상부장 하부조명</td>
+                <td class="num">2,390,000</td><td class="num">239,000</td><td></td><td rowspan="2">택 1</td>
+                </tr>
+                <tr class="h2">
+                <td>스타일업 2</td><td>주방 벽/상판 세라믹타일<br>광폭싱크볼 + 고급주방수전 + 상부장 하부조명</td>
+                <td class="num">3,840,000</td><td class="num">384,000</td><td></td>
+                </tr>
+
+                <!-- 주방가전 -->
+                <tr class="h1">
+                <th class="label" rowspan="3">주방가전</th><td>빌트인 냉장고</td><td>냉장고/냉동고/김치냉장고 + 소품장</td>
+                <td class="num">6,690,000</td><td class="num">669,000</td><td></td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>3구 인덕션 쿡탑</td><td>3구 인덕션 쿡탑(선택 시 기본 가스쿡탑 미설치)</td>
+                <td class="num">590,000</td><td class="num">59,000</td><td></td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>빌트인 식기세척기</td><td>빌트인 식기세척기</td>
+                <td class="num">1,120,000</td><td class="num">112,000</td><td></td><td></td>
+                </tr>
+
+                <!-- 욕실 -->
+                <tr class="h1">
+                <th class="label" rowspan="2">욕실</th><td>복합 환풍기</td><td>욕실1 + 욕실2 복합 환풍기(선택 시 기본 배기팬 미설치)</td>
+                <td class="num">820,000</td><td class="num">82,000</td><td></td><td></td>
+                </tr>
+                <tr class="h2">
+                <td>스타일업</td><td>포세린 벽타일, 고급형 위생도기/수전/악세사리/샤워부스<br>비데일체형 양변기, 욕실장 하부 간접조명</td>
+                <td class="num">3,670,000</td><td class="num">367,000</td><td></td><td></td>
+                </tr>
+
+                <!-- 조명 -->
+                <tr class="h3">
+                <th class="label">조명</th><td>스타일업1</td><td>거실 : 4면 우물천장 일체형 직간접 조명<br>주방 : 슬림형 싱크대 상부등 + 우물천장 + 간접등<br>침실 : 직부등 + 감성등 / 거실·침실 : 커튼박스 간접조명</td>
+                <td class="num">2,460,000</td><td class="num">246,000</td><td></td><td></td>
+                </tr>
+
+                <!-- 마감재 -->
+                <tr class="h2">
+                <th class="label" rowspan="4">마감재</th><td>벽 마감재 스타일업1</td><td>현관/복도/거실/주방 벽마감재 + 가구판넬<br>복도/거실 일부 픽쳐레일</td>
+                <td class="num">2,890,000</td><td class="num">289,000</td><td></td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>바닥 마감재</td><td>인테리어 바닥마감재</td>
+                <td class="num">2,470,000</td><td class="num">247,000</td><td></td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>거실아트월</td><td>거실아트월 인테리어 벽마감재</td>
+                <td class="num">420,000</td><td class="num">42,000</td><td></td><td></td>
+                </tr>
+                <tr class="h1">
+                <td>시스템선반</td><td>팬트리 시스템 선반(복도/주방)</td>
+                <td class="num">450,000</td><td class="num">45,000</td><td></td><td></td>
+                </tr>
+                <!-- 합계 -->
+                <tr class="total">
+                <td class="t-label" colspan="4">추가선택품목 계약금 합계</td>
+                <td class="t-sum" colspan="3">12,550,000</td>
+                </tr>
+            </tbody>
+            </table>
+
+            <!-- 입금현황 -->
+            <h2 class="sec mt-lg">입금현황</h2>
+            <table class="deposit">
+            <colgroup>
+                <col style="width:14.9%"><col style="width:22.4%"><col style="width:22.4%"><col style="width:22.4%"><col style="width:17.9%">
+            </colgroup>
+            <thead>
+                <tr><th>구분</th><th>입금 금액</th><th>입금 일시</th><th>입금자명</th><th>확인</th></tr>
+            </thead>
+            <tbody>
+                <tr><th class="label">발코니 확장비</th><td></td><td></td><td></td><td class="confirm">(확인)</td></tr>
+                <tr><th class="label">추가선택품목</th><td></td><td></td><td></td><td class="confirm">(확인)</td></tr>
+            </tbody>
+            </table>
+
+            <div class="notes">
+            <p>※ 입금자명 : 동(3자리)+호수(4자리)+계약자명 (예 : 201동 102호 홍길동 → 2010102홍길동)</p>
+            <p>※ 추가선택품목은 계약 이후 추가·변경·해지가 불가하며, 추가선택품목 계약의 변경·해지·위약금 등은 추가선택품목 계약서에 따릅니다.</p>
+            </div>
+
+            <p class="apply">상기 본인은 위와 같은 사항을 확인하고 ‘부천대장 하우스토리 디센트’의 추가선택품목 계약을 신청합니다.</p>
+
+            <div class="sign">
+            <span class="date">
+                <span class="yy">20</span><span class="u">년</span><span class="u">월</span><span>일</span>
+            </span>
+            <span class="who">계약자</span>
+            <span class="seal">(인)</span>
+            </div>
+
+        </div>
+    </div>
+</body>
+</html>
