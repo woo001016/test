@@ -6,7 +6,8 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 globalThis.DOMParser = DOMParser;
-const [, , inSvg, outGlb] = process.argv;
+const [, , inSvg, outGlb, spinArg] = process.argv;
+const SPIN_SEC = spinArg ? Number(spinArg) : 0; // >0: embed looping X-axis spin animation (seconds per turn)
 
 // ---- settings (matched to the reference monogram-dome.glb) ----
 const TARGET_WIDTH = 2.0;      // reference spans x -1..1
@@ -50,9 +51,19 @@ geo = mergeVertices(geo, 1e-5);
 const pos = geo.attributes.position.array, nor = geo.attributes.normal.array;
 const idx = Uint32Array.from(geo.index.array);
 const pad4 = n => (n + 3) & ~3;
-const bufs = [new Float32Array(pos), new Float32Array(nor), idx].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength));
+// X-axis spin keyframes: 0..360deg, 8 steps (<=45deg each so slerp keeps direction)
+const STEPS = 8;
+const times = new Float32Array(STEPS + 1), quats = new Float32Array((STEPS + 1) * 4);
+for (let i = 0; i <= STEPS; i++) {
+  const a = (i / STEPS) * Math.PI * 2;
+  times[i] = (i / STEPS) * SPIN_SEC;
+  quats.set([Math.sin(a / 2), 0, 0, Math.cos(a / 2)], i * 4);
+}
+const arrays = [new Float32Array(pos), new Float32Array(nor), idx];
+if (SPIN_SEC > 0) arrays.push(times, quats);
+const bufs = arrays.map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength));
 let off = 0;
-const views = bufs.map((bf, i) => { const v = { buffer: 0, byteOffset: off, byteLength: bf.length, target: i < 2 ? 34962 : 34963 }; off += pad4(bf.length); return v; });
+const views = bufs.map((bf, i) => { const v = { buffer: 0, byteOffset: off, byteLength: bf.length, ...(i < 2 ? { target: 34962 } : i === 2 ? { target: 34963 } : {}) }; off += pad4(bf.length); return v; });
 const bin = Buffer.alloc(off); { let o = 0; bufs.forEach(bf => { bf.copy(bin, o); o += pad4(bf.length); }); }
 geo.computeBoundingBox();
 const bb = geo.boundingBox;
@@ -78,6 +89,13 @@ const gltf = {
   bufferViews: views,
   buffers: [{ byteLength: bin.length }],
 };
+if (SPIN_SEC > 0) {
+  gltf.accessors.push(
+    { bufferView: 3, componentType: 5126, count: STEPS + 1, type: 'SCALAR', min: [0], max: [SPIN_SEC] },
+    { bufferView: 4, componentType: 5126, count: STEPS + 1, type: 'VEC4' });
+  gltf.animations = [{ name: 'SpinX', samplers: [{ input: 3, output: 4, interpolation: 'LINEAR' }],
+    channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }] }];
+}
 let json = Buffer.from(JSON.stringify(gltf));
 json = Buffer.concat([json, Buffer.alloc(pad4(json.length) - json.length, 0x20)]);
 const total = 12 + 8 + json.length + 8 + bin.length;
