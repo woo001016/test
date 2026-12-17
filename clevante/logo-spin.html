@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Logo Spin</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #e9e9ee; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const MODEL_URL = './logo-glass.glb';
+    const SECONDS_PER_TURN = 12; // 한 바퀴 걸리는 시간(초). 클수록 느림
+
+    // renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.appendChild(renderer.domElement);
+
+    // scene + 반사용 환경맵 (유리/클리어코트 재질은 환경맵이 있어야 반짝임)
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe9e9ee);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 6);
+
+    // model
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+    new GLTFLoader().load(MODEL_URL, (gltf) => {
+      pivot.add(gltf.scene);
+    });
+
+    // Y축 무한 회전 (프레임레이트와 무관하게 일정 속도)
+    const clock = new THREE.Clock();
+    const speed = (Math.PI * 2) / SECONDS_PER_TURN;
+    renderer.setAnimationLoop(() => {
+      pivot.rotation.y += speed * clock.getDelta();
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
