@@ -11,10 +11,10 @@ const SPIN_SEC = spinArg ? Number(spinArg) : 0; // >0: embed looping X-axis spin
 
 // ---- settings (matched to the reference monogram-dome.glb) ----
 const TARGET_WIDTH = 2.0;      // reference spans x -1..1
-const DEPTH_TOTAL = 0.865;     // reference z -0.432..0.432
-const BEVEL_T = 0.1;           // rounded bevel depth
-const BEVEL_S = 0.035;         // bevel inset in XY (strokes are thin, ~0.31)
-const BEVEL_SEG = 6;
+const DEPTH_TOTAL = 0.18;     // thin slab (reference png look)
+const BEVEL_T = 0.02;          // small rounded edge
+const BEVEL_S = 0.012;
+const BEVEL_SEG = 5;
 
 const data = new SVGLoader().parse(fs.readFileSync(inSvg, 'utf8'));
 const shapes = data.paths.flatMap(p => SVGLoader.createShapes(p));
